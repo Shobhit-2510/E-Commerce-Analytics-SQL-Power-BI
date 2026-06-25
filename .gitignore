@@ -1,0 +1,14 @@
+# Secrets
+.env
+
+# Raw Olist CSVs (downloaded separately; see data/README.md)
+data/*.csv
+
+# Local planning notes
+project_build_plan.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
