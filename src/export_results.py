@@ -2,17 +2,21 @@
 
     python src/export_results.py
 """
+# ^ Module docstring: this script runs several SQL queries and saves each result as a CSV for Power BI.
 
-from pathlib import Path
+from pathlib import Path              # Standard library: an easy, cross-platform way to work with file paths.
 
-import pandas as pd
+import pandas as pd                   # Third-party library for working with tables of data (called "DataFrames").
 
-from db import get_connection
+from db import get_connection         # Import our own helper (from db.py) that opens a database connection.
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-EXPORT_DIR = PROJECT_ROOT / "dashboard" / "exports"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent          # The project's top folder: this file -> src/ -> project root.
+EXPORT_DIR = PROJECT_ROOT / "dashboard" / "exports"            # Folder where the output CSV files will be written.
 
+# QUERIES is a dictionary: each key is an output name (used for the CSV file name) and each
+# value is the SQL query (as a text string) that produces the data for that CSV.
 QUERIES = {
+    # cohort_retention: of customers first seen in a month, how many keep ordering in later months.
     "cohort_retention": """
         WITH first_purchase AS (
             SELECT c.customer_unique_id,
@@ -43,6 +47,7 @@ QUERIES = {
         ORDER BY cohort_month, month_offset;
     """,
 
+    # rfm_segments: group customers into segments (Champions, Loyal, ...) by Recency/Frequency/Monetary.
     "rfm_segments": """
         WITH rfm AS (
             SELECT c.customer_unique_id,
@@ -82,6 +87,7 @@ QUERIES = {
         ORDER BY revenue DESC;
     """,
 
+    # order_status_funnel: how many orders sit in each status (delivered, shipped, canceled, ...).
     "order_status_funnel": """
         SELECT order_status,
                COUNT(*)                                           AS orders,
@@ -91,6 +97,7 @@ QUERIES = {
         ORDER BY orders DESC;
     """,
 
+    # delivery_vs_review: compare review scores for on-time vs late deliveries.
     "delivery_vs_review": """
         WITH delivered AS (
             SELECT CASE WHEN o.order_delivered_customer_date > o.order_estimated_delivery_date
@@ -111,6 +118,7 @@ QUERIES = {
         ORDER BY delivery_bucket;
     """,
 
+    # mom_revenue: month-over-month revenue, a running total, and the growth percentage.
     "mom_revenue": """
         WITH monthly AS (
             SELECT DATE_TRUNC('month', o.order_purchase_timestamp) AS month,
@@ -129,6 +137,7 @@ QUERIES = {
         ORDER BY month;
     """,
 
+    # top_categories_by_state: the top 3 product categories by revenue in each state.
     "top_categories_by_state": """
         WITH csr AS (
             SELECT c.customer_state,
@@ -155,18 +164,18 @@ QUERIES = {
 }
 
 
-def main():
-    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
-    conn = get_connection()
-    try:
-        for name, sql in QUERIES.items():
-            df = pd.read_sql_query(sql, conn)
-            out = EXPORT_DIR / f"{name}.csv"
-            df.to_csv(out, index=False)
-            print(f"  wrote {out.relative_to(PROJECT_ROOT)}  ({len(df):,} rows)")
-    finally:
-        conn.close()
+def main():                                                     # The main function that runs every query and saves the CSVs.
+    EXPORT_DIR.mkdir(parents=True, exist_ok=True)              # Create the exports folder if it doesn't already exist.
+    conn = get_connection()                                    # Open one database connection to reuse for all queries.
+    try:                                                       # Try/finally makes sure we always close the connection.
+        for name, sql in QUERIES.items():                      # Loop over each (output name, SQL text) pair in QUERIES.
+            df = pd.read_sql_query(sql, conn)                  # Run the SQL and load the result into a pandas DataFrame (a table).
+            out = EXPORT_DIR / f"{name}.csv"                   # Build the output file path, e.g. exports/mom_revenue.csv.
+            df.to_csv(out, index=False)                        # Write the table to a CSV file (index=False skips the row numbers).
+            print(f"  wrote {out.relative_to(PROJECT_ROOT)}  ({len(df):,} rows)")  # Print which file was written and its row count.
+    finally:                                                   # No matter what happened above (success or error)...
+        conn.close()                                           # ...close the database connection to free resources.
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__":                                      # Only run the code below when this file is run directly.
+    main()                                                     # Start the program by calling main().
